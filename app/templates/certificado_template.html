@@ -3,23 +3,104 @@
 <head>
     <meta charset="UTF-8">
     <title>Certificado</title>
+
+    <style>
+        body {
+            font-family: 'Times New Roman', serif;
+            background: #fdfdfd;
+            padding: 40px;
+        }
+
+        .container {
+            border: 10px solid #1e3a8a; /* azul escuro elegante */
+            padding: 50px;
+            text-align: center;
+            border-radius: 8px;
+        }
+
+        .titulo {
+            font-size: 38px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #1e3a8a;
+        }
+
+        .subtitulo {
+            font-size: 20px;
+            margin-bottom: 40px;
+        }
+
+        .nome {
+            font-size: 30px;
+            font-weight: bold;
+            margin-top: 20px;
+            text-decoration: underline;
+        }
+
+        .evento {
+            font-size: 22px;
+            margin-top: 10px;
+            font-style: italic;
+        }
+
+        .codigo {
+            margin-top: 40px;
+            font-size: 14px;
+            color: #555;
+        }
+
+        .linha-assinatura {
+            width: 260px;
+            border-bottom: 1px solid #000;
+            margin: 60px auto 10px;
+        }
+
+        .assinatura-nome {
+            font-size: 15px;
+            font-weight: bold;
+        }
+
+        .rodape {
+            margin-top: 40px;
+            font-size: 13px;
+            color: #444;
+        }
+
+        .selo {
+            width: 120px;
+            margin-top: 20px;
+        }
+    </style>
 </head>
 <body>
-    <h1>Certificado de Participação</h1>
 
-    <p>
-        O participante <strong>{{ nome }}</strong>
-        concluiu sua participação no evento:
-    </p>
+<div class="container">
 
-    <h2>{{ evento }}</h2>
+    <div class="titulo">Certificado de Participação</div>
 
-    <p>Certificamos que esteve presente e participou com êxito.</p>
+    <div class="subtitulo">
+        Certificamos que o participante abaixo concluiu com sucesso sua participação no evento:
+    </div>
 
-    <hr>
+    <div class="nome">{{ nome }}</div>
 
-    <p style="font-size: 12px;">
-        Certificado gerado automaticamente pelo sistema de eventos.
-    </p>
+    <div class="evento">“{{ evento }}”</div>
+
+    <img class="selo" src="https://upload.wikimedia.org/wikipedia/commons/thumb/5/55/Seal_of_Approval.svg/768px-Seal_of_Approval.svg.png">
+
+    <div class="linha-assinatura"></div>
+    <div class="assinatura-nome">Coordenação do Evento</div>
+
+    <div class="codigo">
+        Código de autenticação: <strong>{{ codigo }}</strong><br>
+        Valide este certificado no portal oficial.
+    </div>
+
+    <div class="rodape">
+        Documento gerado automaticamente pelo Sistema de Eventos.
+    </div>
+
+</div>
+
 </body>
 </html>
