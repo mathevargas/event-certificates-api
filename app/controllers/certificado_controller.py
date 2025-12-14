@@ -1,51 +1,68 @@
-from fastapi import APIRouter, Depends
-from fastapi.responses import StreamingResponse, JSONResponse
-
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from app.dtos.gerar_certificado_dto import GerarCertificadoDTO
 from app.services.certificado_service import CertificadoService
 from app.security.deps import auth_required
-
+import io
 
 router = APIRouter(prefix="/certificados", tags=["Certificados"])
-
 service = CertificadoService()
 
 
-# 🔒 Protegido — precisa token
 @router.post("/gerar", dependencies=[Depends(auth_required)])
 def gerar_certificado(data: GerarCertificadoDTO):
-    return service.gerar_certificado(data)
+    try:
+        print(f"[CERT] POST /certificados/gerar | payload={data.model_dump()}")
+        return service.gerar_certificado(data)
+    except Exception as e:
+        print(f"[CERT][ERRO] /gerar -> {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
-# 🔓 PÚBLICO — valida certificado sem token
 @router.get("/validar/{codigo}")
 def validar_certificado(codigo: str):
-    return service.validar_certificado(codigo)
+    try:
+        print(f"[CERT] GET /certificados/validar/{codigo}")
+        return service.validar_certificado(codigo)
+    except Exception as e:
+        print(f"[CERT][ERRO] /validar -> {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
-# 🔒 Protegido — gera PDF real e retorna também o código
 @router.post("/gerar-pdf", dependencies=[Depends(auth_required)])
 def gerar_certificado_pdf(data: GerarCertificadoDTO):
+    """
+    Endpoint usado pelo Portal:
+    POST /certificados/gerar-pdf
+    Body: { "idEvento": 1, "email": "x@y.com" }
+    Retorna: PDF (application/pdf)
+    Headers:
+      - Content-Disposition
+      - X-Certificado-Codigo  (pra facilitar o front)
+    """
+    try:
+        print(f"[CERT] POST /certificados/gerar-pdf | payload={data.model_dump()}")
 
-    pdf_bytes, codigo = service.gerar_certificado_pdf(data)
+        pdf_bytes, codigo = service.gerar_certificado_pdf(data)
 
-    headers = {
-        "Content-Disposition": f"attachment; filename=certificado_{codigo}.pdf"
-    }
+        if not pdf_bytes:
+            raise HTTPException(status_code=400, detail="PDF vazio/erro ao gerar certificado.")
+        if not codigo:
+            raise HTTPException(status_code=500, detail="Código do certificado não gerado.")
 
-    # retorna PDF no body + código no header
-    response = StreamingResponse(
-        content=iter([pdf_bytes]),
-        media_type="application/pdf",
-        headers=headers
-    )
+        headers = {
+            "Content-Disposition": f'attachment; filename="certificado_{codigo}.pdf"',
+            "X-Certificado-Codigo": str(codigo),
+        }
 
-    # ➜ além do PDF, também devolve o código na resposta JSON (facilidade para o portal)
-    return JSONResponse(
-        content={
-            "codigo": codigo,
-            "mensagem": "Certificado Gerado com Sucesso! Baixe o PDF no navegador."
-        },
-        status_code=200,
-        headers=headers
-    )
+        return StreamingResponse(
+            io.BytesIO(pdf_bytes),
+            media_type="application/pdf",
+            headers=headers,
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[CERT][ERRO] /gerar-pdf -> {e}")
+        raise HTTPException(status_code=500, detail=str(e))

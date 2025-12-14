@@ -1,35 +1,46 @@
-CERTIFICATES API — Serviço de Geração Básica de Certificados (Python + FastAPI)
+CERTIFICATES API — Serviço de Emissão e Validação de Certificados (PDF + Templates) — Python + FastAPI
 
-Este microserviço é responsável por gerar certificados simples a partir do nome do participante e do evento.
-Faz parte da arquitetura de microserviços do Sistema de Eventos.
+Este microserviço é responsável por emitir certificados em PDF e permitir a validação pública por código.
+Ele faz parte da arquitetura de microserviços do Sistema de Eventos e é consumido diretamente pelo Portal Web.
 
-1. Objetivo
+1) Objetivo
 
-Permitir a geração local de certificados simples:
+Fornecer um serviço centralizado para certificados:
 
-Receber dados de participante e evento via DTO
+Gerar certificado em PDF (HTML → PDF)
 
-Criar um objeto CertificadoModel
+Salvar o registro do certificado no banco (para validação posterior)
 
-Retornar uma resposta JSON
+Gerar código único de autenticação
 
-Manter estrutura modular (Controller → DTO → Service → Model)
+Validar publicamente um certificado via código (sem login)
 
-A parte avançada (PDF, templates HTML, integrações) será implementada posteriormente.
+Manter estrutura modular:
 
-2. Tecnologias Utilizadas
-Tecnologia	Finalidade
-Python 3.10+	Linguagem
-FastAPI	Backend REST
-Pydantic	Validação de DTOs
-Uvicorn	Servidor ASGI
-Jinja2 (posterior)	Templates HTML para certificados
-WeasyPrint (posterior)	Geração de PDF
+Controller → DTO → Service → Template → PDF → Database
 
-Importante: esta etapa não possui geração real de PDF.
+2) Tecnologias Utilizadas
 
-3. Estrutura do Projeto
-CERTIFICATES-API-PYTHON/
+Python 3.10+
+
+FastAPI — API REST
+
+Uvicorn — servidor ASGI
+
+Pydantic — validação do payload (DTO)
+
+Jinja2 — renderização do template HTML do certificado
+
+WeasyPrint — conversão HTML → PDF
+
+PostgreSQL (recomendado) ou outro suporte do projeto — persistência dos certificados
+
+CORS Middleware — liberação de acesso via browser
+
+JWT (Bearer) — proteção dos endpoints de emissão (via dependency)
+
+3) Estrutura do Projeto
+certificates-api-python/
 │
 ├── app/
 │   ├── controllers/
@@ -40,31 +51,58 @@ CERTIFICATES-API-PYTHON/
 │   │     └── certificado_model.py
 │   ├── services/
 │   │     └── certificado_service.py
+│   ├── security/
+│   │     └── deps.py                (auth_required / JWT validation)
 │   ├── templates/
-│   │     └── certificado_template.html     (não utilizado nesta fase)
-│   └── utils/                              (vazio nesta fase)
+│   │     └── certificado_template.html
+│   ├── utils/
+│   │     └── template_utils.py      (render Jinja2)
+│   └── database.py                  (init_db / conexão / tabelas)
 │
-├── main.py
-└── README.md
+└── app/main.py (ou main.py, conforme seu entrypoint)
 
-4. Fluxo de Geração de Certificado (fase atual)
+4) Sessão e Segurança (JWT)
 
-Controller recebe o DTO
+O endpoint de emissão (/gerar e /gerar-pdf) é protegido por JWT
 
-DTO valida os campos (nome + evento)
+O portal envia:
 
-Service cria o objeto CertificadoModel
+Authorization: Bearer <token>
 
-Response JSON é retornada ao cliente
+A validação do certificado (/validar/{codigo}) é pública (sem token)
 
-Sem PDF e sem template nesta etapa.
+5) Como a emissão funciona (fluxo completo)
 
-5. Endpoints
-5.1 Gerar certificado simples
+Portal chama POST /certificados/gerar-pdf
 
-POST /certificados/gerar
+API valida JWT (auth_required)
 
-Request:
+Service:
+
+monta dados do certificado (nome/evento/data)
+
+gera codigo único (hash/uuid)
+
+renderiza o HTML via Jinja2 (certificado_template.html)
+
+converte para PDF com WeasyPrint
+
+salva no banco (registro + código)
+
+API responde com:
+
+application/pdf
+
+header Content-Disposition: attachment; filename="certificado_<codigo>.pdf"
+
+O portal baixa o PDF e pode redirecionar para tela de resultado/validação usando o código.
+
+6) Endpoints
+6.1 Gerar certificado (legado / JSON)
+
+POST /certificados/gerar (protegido)
+
+Body (exemplo):
 
 {
   "nome": "João Silva",
@@ -72,119 +110,131 @@ Request:
 }
 
 
-Response:
+Resposta (exemplo):
 
 {
+  "status": "ok",
+  "codigo": "abc123...",
   "nome": "João Silva",
-  "evento": "Semana Acadêmica",
-  "mensagem": "Certificado gerado com sucesso."
+  "evento": "Semana Acadêmica"
 }
 
 
-O retorno poderá ser ajustado na fase avançada pelo time responsável.
+Esse endpoint é útil para debug, mas o portal usa o gerar-pdf.
 
-6. Componentes Implementados
-Controller — certificado_controller.py
+6.2 Gerar certificado em PDF (principal)
 
-Recebe o DTO
+POST /certificados/gerar-pdf (protegido)
 
-Chama o Service
-
-Retorna resposta JSON
-
-DTO — gerar_certificado_dto.py
-
-Validação via Pydantic
-
-Campos obrigatórios: nome, evento
-
-Model — certificado_model.py
-
-Representação simples do certificado
-
-Apenas nome e evento
-
-Service — certificado_service.py
-
-Cria instância do certificado
-
-Implementação mínima
-
-Sem PDF nesta fase
-
-7. Segurança (Fase Atual)
-
-API sem autenticação
-
-Não há JWT
-
-Não há perfis
-
-Não há integração com Auth API
-
-A segurança será aplicada posteriormente pelo time (padrão de microserviços).
-
-8. Executando Localmente
-
-Instalar dependências mínimas:
-
-pip install fastapi uvicorn
-
-
-Rodar API:
-
-uvicorn main:app --reload --port 8001
-
-9. Testes via Postman
-1) Gerar certificado
-POST http://127.0.0.1:8001/certificados/gerar
-
-
-Body JSON:
+Body (modelo compatível com o portal):
 
 {
+  "idEvento": 1,
+  "email": "usuario@email.com",
   "nome": "João Silva",
-  "evento": "Workshop de Sistemas"
+  "evento": "Workshop de Microsserviços"
 }
 
-10. Documentação Swagger
 
-A documentação automática da API pode ser acessada em:
+Resposta:
 
-Swagger UI
+200 OK
+
+Content-Type: application/pdf
+
+Content-Disposition: attachment; filename="certificado_<CODIGO>.pdf"
+
+O portal extrai o código do header Content-Disposition.
+
+6.3 Validar certificado (público)
+
+GET /certificados/validar/{codigo} (público)
+
+Resposta (exemplo):
+
+{
+  "status": "valido",
+  "nome": "João Silva",
+  "evento": "Workshop de Microsserviços",
+  "data_emissao": "2025-12-13"
+}
+
+7) CORS e Headers importantes (portal no browser)
+
+Como a emissão é via navegador, o CORS precisa permitir o portal:
+
+allow_origin_regex para liberar http://localhost:* e http://127.0.0.1:*
+
+expose_headers para permitir o JS ler:
+
+Content-Disposition
+
+X-Certificado-Codigo (se você usar esse header futuramente)
+
+Isso é obrigatório para o portal conseguir obter o nome do arquivo/código no download.
+
+8) Banco de Dados (Certificados)
+
+A Certificates API mantém um banco próprio (ex.: certificatesdb) para persistir certificados emitidos.
+
+Campos típicos (exemplo lógico):
+
+id
+
+codigo (único)
+
+nome_participante
+
+evento
+
+data_emissao
+
+(opcional) email, id_evento
+
+A tabela exata depende do seu database.py / model.
+
+9) Como executar localmente
+
+Instalar dependências:
+
+pip install fastapi uvicorn jinja2 weasyprint
+
+
+Subir:
+
+uvicorn app.main:app --reload --port 8001
+
+
+Swagger:
 
 http://localhost:8001/docs
 
+10) Observações importantes (PDF)
 
-Redoc UI
+O template certificado_template.html é a “fonte” visual do certificado.
 
-http://localhost:8001/redoc
+Para evitar falhas com imagens externas (ex.: Wikimedia 404), o ideal é:
 
+usar imagem local (assets do projeto) ou
 
-11. Status do Microserviço
-Feature	Status
-DTO básico	✔️
-Controller básico	✔️
-Model simples	✔️
-Service simples	✔️
-PDF	🔜 feito pelo EZ
-Templates	🔜 feito pelo EZ
-Integração Auth/Events	🔜 posterior
-Segurança	🔜 posterior
-12. Próximas Etapas (EZ)
+usar um link estável ou
 
-Templates HTML via Jinja2
+remover a imagem do template
 
-Geração de PDF via WeasyPrint
+11) Status do Microserviço
 
-StreamingResponse com download
+Emissão PDF real (WeasyPrint): ✅ OK
 
-Integração com Auth API
+Template HTML (Jinja2): ✅ OK
 
-Integração com Events API
+Download via StreamingResponse: ✅ OK
 
-Ajuste no retorno JSON (status, hash, id, etc.)
+Validação pública por código: ✅ OK
 
-13. Desenvolvido por
+JWT para emissão: ✅ OK
 
-Matheus Vargas — Certificates API (MVP)
+CORS + expose headers para browser: ✅ OK
+
+12) Desenvolvido por
+
+Matheus Vargas — Certificates API (FastAPI + WeasyPrint + Templates + Validação pública)

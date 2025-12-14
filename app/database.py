@@ -2,8 +2,6 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 import os
 
-# EXEMPLO:
-# postgresql://usuario:senha@host:porta/banco
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
     "postgresql://postgres:postgres@localhost:5432/certificates_db"
@@ -11,7 +9,7 @@ DATABASE_URL = os.getenv(
 
 engine = create_engine(
     DATABASE_URL,
-    echo=False,              # log SQL se quiser debug
+    echo=False,              
     future=True
 )
 

@@ -8,69 +8,81 @@ from app.services.gerador_pdf_service import GeradorPDFService
 class CertificadoService:
 
     def gerar_certificado(self, dto):
-        """
-        Método simples original (MT).
-        Apenas retorna texto, não gera PDF, não salva no banco.
-        """
+        nome, evento = self._normalizar(dto)
         return {
-            "nome": dto.nome,
-            "evento": dto.evento,
-            "mensagem": f"O participante {dto.nome} participou do evento '{dto.evento}'."
+            "nome": nome,
+            "evento": evento,
+            "mensagem": f"O participante {nome} participou do evento '{evento}'."
         }
 
     def validar_certificado(self, codigo: str):
         db = SessionLocal()
+        try:
+            certificado = db.query(CertificadoModel).filter(
+                CertificadoModel.codigo == codigo
+            ).first()
 
-        certificado = db.query(CertificadoModel).filter(
-            CertificadoModel.codigo == codigo
-        ).first()
+            if not certificado:
+                return {"status": "invalido"}
 
-        db.close()
+            return {
+                "status": "valido",
+                "nome": certificado.nome_participante,
+                "evento": certificado.evento,
+                "data_emissao": certificado.data_emissao
+            }
+        finally:
+            db.close()
 
-        if not certificado:
-            return {"status": "invalido"}
-
-        return {
-            "status": "valido",
-            "nome": certificado.nome_participante,
-            "evento": certificado.evento,
-            "data_emissao": certificado.data_emissao
-        }
-
-    def gerar_certificado_pdf(self, dto) -> bytes:
+    def gerar_certificado_pdf(self, dto) -> tuple[bytes, str]:
         """
-        Gera certificado REAL:
         ✔ cria código único
         ✔ salva no banco
         ✔ gera PDF final com código incluído
         """
+        nome, evento = self._normalizar(dto)
+
         db = SessionLocal()
+        try:
+            codigo = uuid4().hex
 
-        # 1) Gera código do certificado
-        codigo = uuid4().hex
+            certificado = CertificadoModel(
+                codigo=codigo,
+                nome_participante=nome,
+                evento=evento
+            )
 
-        # 2) Cria objeto e salva no banco
-        certificado = CertificadoModel(
-            codigo=codigo,
-            nome_participante=dto.nome,
-            evento=dto.evento
-        )
+            db.add(certificado)
+            db.commit()
+            db.refresh(certificado)
 
-        db.add(certificado)
-        db.commit()
-        db.refresh(certificado)
+            html = PDFUtils.render_template(
+                nome=nome,
+                evento=evento,
+                codigo=codigo
+            )
 
-        # 3) Renderiza HTML com código
-        html = PDFUtils.render_template(
-            nome=dto.nome,
-            evento=dto.evento,
-            codigo=codigo
-        )
+            pdf_bytes = GeradorPDFService.gerar_pdf(html)
+            return pdf_bytes, codigo
+        finally:
+            db.close()
 
-        # 4) Converte para PDF (bytes)
-        pdf_bytes = GeradorPDFService.gerar_pdf(html)
+    def _normalizar(self, dto) -> tuple[str, str]:
+        """
+        Aceita:
+        - {nome, evento}
+        - {idEvento, email}  (vindo do portal)
+        """
+        nome = (getattr(dto, "nome", None) or "").strip()
+        evento = (getattr(dto, "evento", None) or "").strip()
 
-        # 5) Fecha sessão
-        db.close()
+        if nome and evento:
+            return nome, evento
 
-        return pdf_bytes, codigo
+        email = (getattr(dto, "email", None) or "").strip()
+        id_evento = getattr(dto, "idEvento", None)
+
+        nome = nome or (email or "Participante")
+        evento = evento or (f"Evento {id_evento}" if id_evento is not None else "Evento")
+
+        return nome, evento
